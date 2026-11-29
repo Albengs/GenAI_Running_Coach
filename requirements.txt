@@ -1,0 +1,5 @@
+ollama
+streamlit
+pypdf
+numpy
+rank-bm25

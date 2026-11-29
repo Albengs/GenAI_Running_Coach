@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+traces/
+corpus/docs/
+corpus/manual/
+corpus/index/
+calendar/
