@@ -1,9 +1,10 @@
 """Niveau 2 : agent outillé. Boucle ReAct bornée (étapes + tokens), erreurs d'outils renvoyées au modèle,
-écriture au calendrier suspendue jusqu'à la confirmation de l'utilisateur."""
+écriture au calendrier suspendue jusqu'à la confirmation de l'utilisateur.
+Niveau 3 : le même agent + la mémoire long terme (coach/memory.py), pour une comparaison à périmètre égal."""
 import json
 import time
 
-from coach import tools
+from coach import memory, tools
 from coach.llm import SYSTEM_PROMPT, chat
 from coach.rag import MIN_DENSE, citations, search
 
@@ -35,7 +36,8 @@ def run_tool(name, args, state):
             state["hits"].append(h)
             out.append({"n": len(state["hits"]), "extrait": h["text"]})
         return {"resultats": out}
-    fn = {"compute_paces": tools.compute_paces, "get_weather": tools.get_weather, "list_calendar": tools.list_calendar}.get(name)
+    fn = {"compute_paces": tools.compute_paces, "get_weather": tools.get_weather, "list_calendar": tools.list_calendar,
+          "remember": memory.remember, "forget": memory.forget}.get(name)
     if fn is None:
         raise ValueError(f"outil inconnu : {name}")
     return fn(**args)
@@ -50,15 +52,22 @@ def proposal(sessions):
     return "Je propose d'ajouter ces séances à ton calendrier :\n" + "\n".join(lines) + "\n\nConfirmes-tu l'ajout ?"
 
 
-def level2(question, trace, history=None):
+def level2(question, trace, history=None, use_memory=False):
     state = {"hits": []}
     t = tools.today()
-    messages = [{"role": "system", "content": AGENT_PROMPT.format(today=t.isoformat(), weekday=DAYS[t.weekday()])},
-                *(history or []), {"role": "user", "content": question}]
+    system = AGENT_PROMPT.format(today=t.isoformat(), weekday=DAYS[t.weekday()])
+    tool_list = tools.TOOLS
+    if use_memory:
+        system += memory.as_prompt()
+        tool_list = tools.TOOLS + memory.TOOLS
+    allowed = {f["function"]["name"] for f in tool_list}  # un outil non proposé (ex. remember au niveau 2) est refusé
+    effects = {**tools.EFFECTS, **memory.EFFECTS}
+    messages = [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": question}]
 
     def result(answer, pending=None):
         cited = citations(answer, len(state["hits"]))
         return {"answer": answer, "pending": pending, "retrieved": [h["id"] for h in state["hits"]],
+                "cited": [state["hits"][n - 1]["id"] for n in cited],
                 "sources": [f"[{n}] {state['hits'][n - 1]['title']} — {state['hits'][n - 1]['url']}" for n in cited]}
 
     for _ in range(MAX_STEPS):
@@ -66,14 +75,16 @@ def level2(question, trace, history=None):
         if used > MAX_TOKENS:
             trace.add("stop", reason="budget de tokens", tokens=used)
             return result("Je m'arrête : budget de calcul dépassé pour cette question. Peux-tu la simplifier ?")
-        msg = chat(messages, trace, tools=tools.TOOLS)
+        msg = chat(messages, trace, tools=tool_list)
         if not msg.tool_calls:
             return result(msg.content)
         messages.append(msg)
         for call in msg.tool_calls:
             name, args = call.function.name, dict(call.function.arguments or {})
             start = time.perf_counter()
-            if name == "add_sessions":
+            if name not in allowed:
+                out = {"erreur": f"outil inconnu : {name}"}
+            elif name == "add_sessions":
                 errors = tools.check_sessions(args.get("sessions"))
                 if not errors:  # règles OK : on suspend, l'écriture attend la confirmation dans l'interface
                     trace.add("tool", name=name, args=args, effect=tools.EFFECTS[name], status="en attente de confirmation")
@@ -84,8 +95,12 @@ def level2(question, trace, history=None):
                     out = run_tool(name, args, state)
                 except Exception as e:  # erreur d'outil renvoyée au modèle pour qu'il corrige
                     out = {"erreur": f"{type(e).__name__}: {e}"}
-            trace.add("tool", name=name, args=args, effect=tools.EFFECTS.get(name, "inconnu"),
+            trace.add("tool", name=name, args=args, effect=effects.get(name, "inconnu"),
                       error=out.get("erreur"), duration_s=round(time.perf_counter() - start, 3))
             messages.append({"role": "tool", "tool_name": name, "content": json.dumps(out, ensure_ascii=False)})
     trace.add("stop", reason="nombre maximal d'étapes")
     return result("Je m'arrête : trop d'étapes pour cette demande. Peux-tu la découper ?")
+
+
+def level3(question, trace, history=None):
+    return level2(question, trace, history, use_memory=True)

@@ -2,7 +2,9 @@ import time
 
 import ollama
 
-MODEL = "qwen2.5:3b"  # 7b trop lent sur CPU seul (pas de GPU dédié)
+# qwen3 4B sans « thinking » (le tag qwen3:4b réfléchit toujours : 400-1100 tokens et 1-3 min par réponse sur CPU)
+# meilleur appel d'outils que qwen2.5:3b ; 7b/8b trop lents sur CPU seul (pas de GPU dédié)
+MODEL = "qwen3:4b-instruct"
 
 SYSTEM_PROMPT = """Tu es un coach de course à pied expérimenté et prudent.
 
@@ -19,9 +21,7 @@ def chat(messages, trace, tools=None):
     """Un appel au modèle, enregistré dans la trace. Renvoie le message de réponse."""
     start = time.perf_counter()
     # contexte fixé explicitement : la valeur par défaut d'Ollama tronquerait les 5 extraits du RAG sans prévenir
-    # qwen3 « réfléchit » par défaut : des centaines de tokens en plus par appel, trop lent sur CPU
-    extra = {"think": False} if MODEL.startswith("qwen3") else {}
-    resp = ollama.chat(model=MODEL, messages=messages, tools=tools, options={"num_ctx": 8192}, **extra)
+    resp = ollama.chat(model=MODEL, messages=messages, tools=tools, options={"num_ctx": 8192})
     trace.add(
         "llm",
         model=MODEL,

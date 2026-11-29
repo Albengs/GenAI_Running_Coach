@@ -144,7 +144,7 @@ def level1(question, trace, history=None):  # history ignoré : le RAG répond q
         answer = chat(messages, trace).content
     cited = citations(answer, len(hits))
     sources = [f"[{n}] {hits[n - 1]['title']} — {hits[n - 1]['url']}" for n in cited]
-    return {"answer": answer, "sources": sources, "retrieved": retrieved}
+    return {"answer": answer, "sources": sources, "retrieved": retrieved, "cited": [hits[n - 1]["id"] for n in cited]}
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 import streamlit as st
 
-from coach.agent import level2
+from coach import memory
+from coach.agent import level2, level3
 from coach.llm import level0
 from coach.rag import level1
 from coach.tools import add_sessions
 from coach.trace import Trace
 
-LEVELS = {0: ("0 · LLM seul", level0), 1: ("1 · RAG", level1), 2: ("2 · Agent", level2)}  # niveau 3 à venir
+LEVELS = {0: ("0 · LLM seul", level0), 1: ("1 · RAG", level1), 2: ("2 · Agent", level2),
+          3: ("3 · Agent + mémoire", level3)}
 
 st.set_page_config(page_title="Coach de course", page_icon="🏃")
 st.title("🏃 Coach de course à pied")
@@ -15,12 +17,20 @@ ss = st.session_state
 ss.setdefault("history", [])  # {"role", "content", "sources", "run"}
 ss.setdefault("pending", None)  # écriture proposée par l'agent, en attente de confirmation
 
-level = st.sidebar.radio(
-    "Niveau", [0, 1, 2, 3],
-    format_func=lambda n: LEVELS[n][0] if n in LEVELS else f"{n} · (pas encore disponible)",
-)
+level = st.sidebar.radio("Niveau", list(LEVELS), format_func=lambda n: LEVELS[n][0])
 if st.sidebar.button("Nouvelle conversation"):
     ss.history, ss.pending = [], None
+    st.rerun()
+
+st.sidebar.subheader("Mémoire du coach (niveau 3)")
+known = memory.load()
+for key, v in known.items():
+    st.sidebar.caption(f"{memory.KEYS.get(key, key)} : {v['value']}")
+if not known:
+    st.sidebar.caption("Rien de mémorisé.")
+elif st.sidebar.button("Effacer la mémoire"):
+    for key in list(known):
+        memory.forget(key)
     st.rerun()
 
 
@@ -59,9 +69,6 @@ if ss.pending:
 
 question = st.chat_input("Pose ta question au coach…")
 if question:
-    if level not in LEVELS:
-        st.warning(f"Le niveau {level} n'est pas encore implémenté.")
-        st.stop()
     prior = [{"role": m["role"], "content": m["content"]} for m in ss.history]
     ss.history.append({"role": "user", "content": question})
     ss.pending = None  # une nouvelle question abandonne la proposition en cours
