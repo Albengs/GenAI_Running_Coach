@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Coach de course à pied — rapport</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.38; color: #1d1d1f; margin: 0; }
+  h1 { font-size: 16pt; margin: 0 0 2px; }
+  .sub { color: #555; margin: 0 0 8px; }
+  h2 { font-size: 11.5pt; margin: 11px 0 4px; border-bottom: 1.5px solid #2b5c8a; padding-bottom: 1px; color: #2b5c8a; }
+  h3 { font-size: 10pt; margin: 7px 0 2px; }
+  p, ul { margin: 3px 0; }
+  ul { padding-left: 16px; }
+  li { margin: 1px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 5px 0; font-size: 8.6pt; }
+  th, td { border: 1px solid #c8ccd2; padding: 2px 4px; text-align: center; }
+  th { background: #eef2f6; }
+  td:first-child, th:first-child { text-align: left; }
+  .todo { background: #fff3c4; padding: 0 3px; }
+  .fig { text-align: center; margin: 4px 0; }
+  .cap { font-size: 8.2pt; color: #555; text-align: center; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; }
+  .fail { margin: 3px 0; }
+  .fail b { color: #8a2b2b; }
+</style>
+</head>
+<body>
+
+<h1>Coach de course à pied : un assistant qui lit, agit et se mesure</h1>
+<p class="sub">Projet IA générative 2026 / parcours Texte / VILLAIN Alban & Le POEZELLER Thadée / dépôt : github.com/Albengs/GenAI_Running_Coach</p>
+
+<h2>1. Cas d'usage</h2>
+<p>Un coureur pose des questions d'entraînement (« que faire la veille d'un 10 km ? »), demande des calculs
+(« quelle allure sur semi si je cours 10 km en 50 min ? »), la météo de sa sortie, et fait inscrire ses séances dans son
+agenda. Le système est construit en quatre niveaux disponibles dans l'interface et dans l'évaluation :
+<b>0</b> LLM seul ; <b>1</b> RAG sur 22 plans et guides publics (FFA, NHS, Migros, Brooks, Wikipédia) ;
+<b>2</b> agent à 5 outils dont un qui écrit dans le calendrier, après confirmation ; <b>3</b> le même agent avec une
+mémoire long terme du coureur. Tout tourne en local sur un portable sans GPU (16 Go de RAM) avec Ollama.</p>
+
+<h2>2. Architecture</h2>
+<div class="fig">
+<svg width="660" height="250" viewBox="0 0 660 250" font-family="Segoe UI, Arial" font-size="10">
+  <defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#444"/></marker></defs>
+  <g stroke="#444" fill="none" stroke-width="1.1">
+    <rect x="5" y="95" width="95" height="50" rx="5" fill="#eef2f6"/>
+    <rect x="135" y="10" width="150" height="40" rx="5" fill="#f4f4f4"/>
+    <rect x="135" y="65" width="150" height="50" rx="5" fill="#e6f0e6"/>
+    <rect x="135" y="130" width="150" height="62" rx="5" fill="#fbeee0"/>
+    <rect x="135" y="205" width="150" height="38" rx="5" fill="#efe6f5"/>
+    <rect x="330" y="55" width="140" height="70" rx="5" fill="#fff"/>
+    <rect x="330" y="140" width="140" height="95" rx="5" fill="#fff"/>
+    <rect x="510" y="10" width="145" height="40" rx="5" fill="#fff"/>
+    <rect x="510" y="62" width="145" height="40" rx="5" fill="#fff"/>
+    <rect x="510" y="114" width="145" height="52" rx="5" fill="#fff3f3"/>
+    <rect x="510" y="178" width="145" height="38" rx="5" fill="#fff"/>
+    <path d="M100,120 L133,30" marker-end="url(#a)"/><path d="M100,120 L133,90" marker-end="url(#a)"/>
+    <path d="M100,120 L133,160" marker-end="url(#a)"/><path d="M100,120 L133,224" marker-end="url(#a)"/>
+    <path d="M285,90 L328,90" marker-end="url(#a)"/><path d="M285,165 L328,180" marker-end="url(#a)"/>
+    <path d="M285,224 L328,215" marker-end="url(#a)"/>
+    <path d="M470,160 L508,30" marker-end="url(#a)"/><path d="M470,175 L508,82" marker-end="url(#a)"/>
+    <path d="M470,195 L508,140" marker-end="url(#a)"/><path d="M470,215 L508,197" marker-end="url(#a)"/>
+    <path d="M400,140 L400,127" marker-end="url(#a)"/>
+  </g>
+  <g fill="#1d1d1f">
+    <text x="52" y="116" text-anchor="middle" font-weight="bold">Streamlit</text>
+    <text x="52" y="130" text-anchor="middle">niveau, sources,</text><text x="52" y="141" text-anchor="middle">coûts, trace</text>
+    <text x="210" y="27" text-anchor="middle" font-weight="bold">0 · LLM seul</text>
+    <text x="210" y="41" text-anchor="middle">prompt de coach</text>
+    <text x="210" y="82" text-anchor="middle" font-weight="bold">1 · RAG</text>
+    <text x="210" y="96" text-anchor="middle">citations [n] vérifiées,</text><text x="210" y="108" text-anchor="middle">abstention (seuil + prompt)</text>
+    <text x="210" y="147" text-anchor="middle" font-weight="bold">2 · Agent ReAct</text>
+    <text x="210" y="161" text-anchor="middle">≤ 6 appels LLM, ≤ 30 k tokens</text>
+    <text x="210" y="173" text-anchor="middle">erreurs d'outil → modèle</text><text x="210" y="185" text-anchor="middle">écriture suspendue</text>
+    <text x="210" y="221" text-anchor="middle" font-weight="bold">3 · Agent + mémoire</text>
+    <text x="210" y="235" text-anchor="middle">extraction JSON → profil</text>
+    <text x="400" y="73" text-anchor="middle" font-weight="bold">Recherche hybride</text>
+    <text x="400" y="87" text-anchor="middle">bge-m3 (dense) + BM25</text><text x="400" y="99" text-anchor="middle">fusion RRF → top 5</text>
+    <text x="400" y="111" text-anchor="middle">120 morceaux, 22 docs</text>
+    <text x="400" y="157" text-anchor="middle" font-weight="bold">Outils (schémas JSON)</text>
+    <text x="400" y="172" text-anchor="middle">search_docs · lecture</text><text x="400" y="185" text-anchor="middle">compute_paces · calcul</text>
+    <text x="400" y="198" text-anchor="middle">get_weather · lecture</text><text x="400" y="211" text-anchor="middle">list_calendar · lecture</text>
+    <text x="400" y="224" text-anchor="middle">add_sessions · écriture</text>
+    <text x="582" y="27" text-anchor="middle" font-weight="bold">Corpus (search_docs)</text><text x="582" y="41" text-anchor="middle">index local</text>
+    <text x="582" y="79" text-anchor="middle" font-weight="bold">Open-Meteo</text><text x="582" y="93" text-anchor="middle">géocodage + prévisions</text>
+    <text x="582" y="131" text-anchor="middle" font-weight="bold">Règles métier (code)</text>
+    <text x="582" y="145" text-anchor="middle">→ confirmation utilisateur</text><text x="582" y="158" text-anchor="middle">→ calendar/coach.ics</text>
+    <text x="582" y="195" text-anchor="middle" font-weight="bold">data/memory.json</text><text x="582" y="208" text-anchor="middle">profil (niveau 3)</text>
+  </g>
+</svg>
+</div>
+<p class="cap">Chaque exécution écrit une trace JSONL (étapes, outils, arguments, tokens, durée). La boucle de l'agent,
+la validation des actions et l'évaluation sont écrites sans framework.</p>
+
+<h2>3. Choix justifiés par des mesures</h2>
+<ul>
+<li><b>Corpus.</b> 24 documents relus un par un ; 2 PDF écartés car l'extraction mélangeait les séances de plusieurs
+semaines (une réponse fausse mais sourcée est pire qu'une abstention). Pages FFA converties en tableaux « semaine | type | séance ».</li>
+<li><b>Découpage.</b> Par section, ≤ 1 500 caractères (~400 tokens), sans jamais couper une ligne (une ligne = une séance) ;
+titre du document et de la section en tête de chaque morceau, en-tête du tableau répété. Un plan FFA tient en 1 ou 2 morceaux.</li>
+<li><b>Embeddings et recherche.</b> <code>bge-m3</code> : multilingue (corpus français et anglais), local. Recherche hybride
+dense + BM25 fusionnée par RRF : BM25 rattrape les termes exacts (« 10x200 », « CE »). Sur 10 questions de mise au point,
+le bon document était 10 fois sur 10 en tête.</li>
+<li><b>Abstention.</b> Seuil cosinus 0,45 (aucun appel LLM en dessous) + consigne dans le prompt : les scores des questions
+hors corpus (0,36–0,57) recouvrent ceux des questions du corpus (0,58–0,83), un seuil plus haut aurait rejeté de vraies questions.</li>
+<li><b>Citations.</b> Le petit modèle oubliait de citer sur les réponses courtes : le code vérifie la présence de [n] et relance une fois.</li>
+<li><b>Modèle.</b> <code>qwen2.5:3b</code> échouait sur 2 des 5 scénarios d'agent (arguments faux, recherche oubliée).
+<code>qwen3:4b</code> (variante « thinking ») produisait 400 à 1 100 tokens de raisonnement, 1 à 3 min par réponse.
+Retenu : <code>qwen3:4b-instruct</code> (48–170 tokens, 24–39 s par réponse simple).</li>
+<li><b>Contrôle des actions.</b> <code>add_sessions</code> n'écrit jamais directement : les règles (date dans l'année à venir,
+type connu, durée 10–300 min, une séance par jour, pas deux séances intenses de suite ; au niveau 3, aucune séance intense si une blessure est mémorisée) sont vérifiées par le code, puis
+l'interface demande une confirmation ; les règles sont revérifiées au moment d'écrire. La mémoire (niveau 3) s'écrit sans
+confirmation car elle est visible et effaçable dans l'interface.</li>
+<li><b>Mémoire.</b> Première version : l'outil <code>remember</code> laissé au choix de l'agent ; le 4B ne l'appelait que dans
+2 scénarios sur 7 (0 % de réussite multi-sessions, comme le niveau 2). Version retenue : un appel dédié avant l'agent, en
+sortie JSON (<code>format="json"</code>), dont chaque valeur passe par les règles de <code>remember</code> (clé connue, VMA 8–30,
+date ISO) ; 8 informations sur 8 extraites sur nos messages de mise au point, pour ~3 s et un appel LLM de plus.</li>
+</ul>
+
+<h2>4. Protocole d'évaluation</h2>
+<p>48 cas (<code>eval/tests.jsonl</code>), dont l'identifiant indique la catégorie : <b>D01–D21</b> réponses dans les documents
+(faits attendus et documents sources annotés), <b>O01–O05</b> hors documents, <b>A01–A05</b> ambigus ou hors sujet,
+<b>T01–T10</b> tâches vérifiées par du code sur l'état final (calendrier, outils appelés, réponse), <b>M01–M07</b> scénarios
+multi-sessions (l'historique repart à zéro, seule la mémoire relie les sessions). Ces identifiants sont repris dans
+l'analyse des échecs ; la question exacte de chaque cas est dans <code>eval/tests.jsonl</code>. Exactitude par
+règles (chaque fait attendu présent sous l'une de ses formes) plutôt que par un juge 4B qui se jugerait lui-même.
+Fidélité : la réponse cite et les extraits cités contiennent les faits attendus. Date fixée, météo simulée, calendrier et
+mémoire temporaires ; pass^3 = les 3 essais d'une tâche réussissent. <code>python eval.py</code> reproduit le tableau.</p>
+
+<h2>5. Résultats</h2>
+<table>
+<tr><th>Niveau</th><th>Recall@5</th><th>MRR</th><th>Exactitude</th><th>Fidélité</th><th>Abstention</th><th>Précision / refus</th><th>Succès tâches</th><th>pass^3</th><th>Multi-sessions</th><th>Mémoire retenue</th><th>Tokens / req.</th><th>Latence (s)</th></tr>
+<tr><td>0 · LLM seul</td><td>—</td><td>—</td><td>14 %</td><td>—</td><td>0 %</td><td>100 %</td><td>—</td><td>—</td><td>—</td><td>—</td><td>364</td><td>22</td></tr>
+<tr><td>1 · RAG</td><td>86 %</td><td>0,78</td><td><b>81 %</b></td><td><b>100 %</b></td><td><b>100 %</b></td><td>100 %</td><td>—</td><td>—</td><td>—</td><td>—</td><td>2 168</td><td>87</td></tr>
+<tr><td>2 · Agent</td><td>43 %</td><td>0,40</td><td>52 %</td><td>30 %</td><td>20 %</td><td>100 %</td><td>70 %</td><td>70 %</td><td>0 %</td><td>0 %</td><td>2 808</td><td>72</td></tr>
+<tr><td>3 · Agent + mémoire</td><td>43 %</td><td>0,40</td><td>48 %</td><td>33 %</td><td>20 %</td><td>100 %</td><td>70 %</td><td>70 %</td><td><b>29 %</b></td><td><b>100 %</b></td><td>3 906</td><td>73</td></tr>
+</table>
+<p class="cap"><code>qwen3:4b-instruct</code>, CPU. 21 questions dans les documents, 5 hors documents, 5 ambiguës, 10 tâches × 3 essais,
+7 scénarios multi-sessions ; tâches et multi-sessions seulement aux niveaux 2–3 (« — » : sans outils, le niveau ne peut pas agir).
+Tokens et latence : moyenne par cas, toutes sessions comprises.</p>
+<p><b>Lecture.</b> <b>Niveau 1</b> : le meilleur rapport coût/bénéfice pour répondre, ×5,8 en exactitude (14 → 81 %) et abstention de
+0 à 100 % pour ×6 en tokens et ×4 en latence ; sans documents, le modèle invente (« on tient sa VMA 10 à 15 min »).
+<b>Niveau 2</b> : seul niveau qui agit (7 tâches sur 10, et toujours les 3 essais : pass^3 = succès, aucun hasard), mais il
+<i>dégrade</i> les questions documentaires : le 4B choisit seul de chercher et oublie souvent (échecs 1 et 2). En pratique,
+il faudrait aiguiller les questions sans action vers le niveau 1. <b>Niveau 3</b> : retient 100 % des informations d'une
+session à l'autre (0 % au niveau 2, qui redemande tout) et passe de 0 à 2 scénarios réussis sur 7, pour +39 % de tokens
+(un appel d'extraction par message). Les autres scénarios échouent ensuite sur les faiblesses du niveau 2 (calcul de tête,
+jours mémorisés ignorés), pas sur la mémoire. Tâches et questions restent au niveau du 2 (écarts de 1 cas), comme attendu.</p>
+
+<h2>6. Analyse de 5 échecs</h2>
+<p>Tirés de <code>eval/results/traces.jsonl</code> : symptôme, cause, piste de correction.</p>
+<div class="fail"><b>1. L'agent ne cherche pas et invente (D14, niveau 2).</b> « 30/30 » devient « 30 minutes de course,
+30 minutes de récupération ». La trace ne contient aucun appel à <code>search_docs</code> : le modèle répond de mémoire
+alors que le prompt impose la recherche. C'est la première cause de la chute du Recall@5 de 86 % (niveau 1) à 43 % (niveau 2).
+<i>Correction testée :</i> lancer <code>search_docs</code> dans le code au premier tour et n'injecter les extraits que
+s'ils passent le seuil de 0,45. Sur 4 cas : D14 et D03 deviennent justes <i>et</i> sourcés, T07 (météo) reste réussi, mais O01
+(hors documents) n'est toujours pas une abstention (traces : <code>eval/results/test_recherche_forcee.jsonl</code>), et une question documentaire coûte ~4 000 tokens d'entrée (jusqu'à
+8 min sur notre CPU). Non retenue : il aurait fallu relancer les 136 exécutions des niveaux 2–3 (~6 h) avant le rendu.</div>
+<div class="fail"><b>2. Citation sans source (D03, D04, D15, niveau 2).</b> « Un marathon mesure exactement 42,195 km. [1] » :
+la réponse est juste mais cite un extrait [1] qui n'existe pas, puisqu'aucune recherche n'a eu lieu. Le modèle imite le
+format demandé. D'où une fidélité de 30 % contre 100 % au niveau 1. <i>Correction :</i> la recherche forcée ci-dessus supprime ce cas ;
+à défaut, vérifier au niveau 2 les citations comme au niveau 1 (numéro ≤ nombre d'extraits reçus) et relancer ou retirer la citation.</div>
+<div class="fail"><b>3. Calcul fait « de tête » (T02, 0 essai réussi sur 3).</b> « VMA 15 km/h, allure des footings ? » →
+« 12 à 14 km/h », soit 80 à 93 % de la VMA au lieu de 60 à 70 % (5:43 à 6:40 /km). <code>compute_paces</code> n'est jamais appelé.
+<i>Correction :</i> si la question contient une VMA ou un temps de course, appeler l'outil de calcul dans le code ; vérifier
+que toute allure citée dans la réponse figure dans un résultat d'outil.</div>
+<div class="fail"><b>4. Confirmation demandée en texte (T08, 0/3).</b> Météo bien lue (1,2 mm), puis « J'ajoute cette séance
+au calendrier. Confirmez-vous ? » sans appeler <code>add_sessions</code> : aucune proposition n'atteint l'interface, rien n'est
+écrit. Le prompt interdit pourtant de demander soi-même. <i>Correction :</i> détecter une réponse qui annonce un ajout sans
+action en attente et relancer le modèle une fois avec un rappel.</div>
+<div class="fail"><b>5. Recherche en anglais ratée (D09, niveau 1).</b> « Première sortie de la semaine 1 du Couch to 5K ? » :
+le document NHS (en anglais) n'est pas dans le top 5, remplacé par des plans français ; le modèle s'abstient correctement
+vu les extraits, mais c'est une fausse abstention (14 % au niveau 1). <i>Correction :</i> reformuler la requête dans la langue
+du document (ou HyDE), ou traduire le document à l'indexation.</div>
+<p>Au niveau 3 : la mémoire est lue mais pas toujours <i>utilisée</i> (M04 : « mardi, jeudi » mémorisés, footings proposés
+mercredi et vendredi ; M06 : date retenue, mais « 138 jours » calculés de tête au lieu de 126, soit 18 semaines) ; et
+l'extraction déduit parfois trop (T01 : une VMA « 15,5 » notée à partir d'un 10 km en 50 min). La règle « pas de séance
+intense avec une blessure mémorisée » a été passée du prompt au code après l'échec de M05 (fractionné proposé malgré une
+tendinite) ; M05 réussit depuis.</p>
+
+<h2>7. Limites et coût</h2>
+<ul>
+<li><b>Modèle 4B sur CPU</b> (portable 16 Go, sans GPU) : 22 s par réponse seule, 72–87 s avec documents ou outils ;
+l'évaluation complète (198 exécutions) prend ~4 h. Coût monétaire nul (local), mais une réponse en plus d'une minute est
+limite pour un usage réel ; un modèle 7–8B sur GPU corrigerait sans doute une partie des échecs 1 à 4.</li>
+<li>L'abstention du niveau 2 (20 %) est en partie sous-estimée : 3 réponses « Hors sujet, je ne peux pas… » sont comptées
+fausses, car seule la formule d'abstention prévue est acceptée.</li>
+<li>Règles d'exactitude approximatives (faux positif possible si un chiffre attendu apparaît ailleurs) ; fidélité approchée par la présence des faits dans les extraits cités.</li>
+<li>Seuil d'abstention calibré sur 16 questions ; corpus de 22 documents ; jeu de test annoté par les auteurs, une seule exécution par question (3 seulement pour les tâches) ; 7 scénarios multi-sessions, c'est peu pour conclure finement.</li>
+</ul>
+
+</body>
+</html>

@@ -86,6 +86,10 @@ def level2(question, trace, history=None, use_memory=False):
                 out = {"erreur": f"outil inconnu : {name}"}
             elif name == "add_sessions":
                 errors = tools.check_sessions(args.get("sessions"))
+                injury = memory.load().get("blessures") if use_memory else None
+                if injury and not errors and any(s.get("type") in tools.HARD for s in args["sessions"]):
+                    # sécurité dans le code : en mesure, le modèle ignorait la blessure mémorisée (scénario M05)
+                    errors = [f"séance intense refusée : blessure en cours ({injury['value']}), propose une séance douce ou conseille de consulter"]
                 if not errors:  # règles OK : on suspend, l'écriture attend la confirmation dans l'interface
                     trace.add("tool", name=name, args=args, effect=tools.EFFECTS[name], status="en attente de confirmation")
                     return result(proposal(args["sessions"]), pending={"tool": name, "args": args})
@@ -102,5 +106,35 @@ def level2(question, trace, history=None, use_memory=False):
     return result("Je m'arrête : trop d'étapes pour cette demande. Peux-tu la découper ?")
 
 
+MEMORY_PROMPT = """Tu tiens la fiche d'un coureur. Extrais de son message les informations durables sur lui et
+renvoie UNIQUEMENT un objet JSON {{clé: valeur courte}} avec ces clés possibles :
+{keys}
+Date au format AAAA-MM-JJ, VMA en nombre. Une simple question ne contient rien : renvoie {{}}.
+Exemple : « J'ai couru un 10 km en 45 minutes, je cours le lundi » -> {{"course_reference": "10 km en 45:00", "jours_dispo": "lundi"}}
+Date du jour : {today}."""
+
+
+def update_memory(question, trace):
+    """Étape dédiée avant l'agent : en mesure, le 4B n'appelait remember que dans 2 scénarios sur 7.
+    Sortie JSON plutôt qu'appel d'outil : plus fiable pour ce modèle ; chaque valeur passe par les règles de remember."""
+    system = MEMORY_PROMPT.format(today=tools.today().isoformat(), keys="\n".join(f"- {k} : {d}" for k, d in memory.KEYS.items()))
+    content = chat([{"role": "system", "content": system}, {"role": "user", "content": question}], trace, fmt="json").content
+    try:
+        facts = json.loads(content or "{}")
+    except json.JSONDecodeError:
+        facts = {}
+    for key, value in (facts.items() if isinstance(facts, dict) else []):
+        if value in (None, "", [], {}):
+            continue
+        error = None
+        try:
+            memory.remember(key, ", ".join(map(str, value)) if isinstance(value, list) else value)
+        except (ValueError, TypeError) as e:  # clé ou valeur refusée par les règles : rien n'est écrit
+            error = f"{type(e).__name__}: {e}"
+        trace.add("tool", name="remember", args={"key": key, "value": value}, effect=memory.EFFECTS["remember"],
+                  error=error, phase="mémoire")
+
+
 def level3(question, trace, history=None):
+    update_memory(question, trace)
     return level2(question, trace, history, use_memory=True)

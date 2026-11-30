@@ -139,13 +139,16 @@ def run_case(case, level, trial, chunks):
             history += [{"role": "user", "content": question}, {"role": "assistant", "content": r["answer"]}]
     run = runs[-1]  # vérifications sur la dernière réponse ; coût = toutes les sessions
     events = tools.read_events()
+    mem = {k: v["value"] for k, v in memory.load().items()}
     return {"key": f"{llm.MODEL}|{level}|{case['id']}|{trial}", "model": llm.MODEL, "id": case["id"], "type": case["type"],
             "level": level, "trial": trial, "answer": r["answer"], "retrieved": r.get("retrieved", []),
             "cited": r.get("cited", []), "pending": bool(r.get("pending")), "events": [{k: e[k] for k in ("date", "type")} for e in events],
-            "memory": {k: v["value"] for k, v in memory.load().items()},
+            "memory": mem,
             "tokens": sum(x["tokens_in"] + x["tokens_out"] for x in runs), "duration_s": round(sum(x["duration_s"] for x in runs), 3),
             "llm_calls": sum(s["kind"] == "llm" for x in runs for s in x["steps"]), "error": error,
-            "scores": score(case, level, r, run, events, chunks)}
+            "scores": score(case, level, r, run, events, chunks)
+                      | ({"memorized": all(norm(v) in norm(mem.get(k, "")) for k, v in case["remembers"].items())}
+                         if case.get("remembers") else {})}
 
 
 def mean(xs):
@@ -167,18 +170,19 @@ def summarize(records, trials):
                      "accuracy": mean(sc("in_docs", "correct")), "faithful": mean(sc("in_docs", "faithful")),
                      "false_abstain": mean(sc("in_docs", "false_abstain")), "abstain": mean(sc("out_docs", "abstain")),
                      "handled": mean(sc("ambiguous", "handled")), "success": mean(sc("task", "success")), "multi": mean(sc("multi_session", "success")),
+                     "memorized": mean(sc("multi_session", "memorized")),
                      "pass3": mean(all(v[:trials]) for v in full) if full else None,
                      "tokens": mean(r["tokens"] for r in rs), "latency": mean(r["duration_s"] for r in rs),
                      "llm_calls": mean(r["llm_calls"] for r in rs), "n": len(rs)})
     pct = lambda v: "—" if v is None else f"{100 * v:.0f} %"  # noqa: E731
     num = lambda v, f: "—" if v is None else format(v, f)  # noqa: E731
     lines = [f"Modèle : `{records[0]['model']}` · {datetime.now():%Y-%m-%d %H:%M} · pass^{trials}", "",
-             f"| Niveau | Recall@5 | MRR | Exactitude | Fidélité | Abstention | Précision/refus | Succès tâches | pass^{trials} | Multi-sessions "
+             f"| Niveau | Recall@5 | MRR | Exactitude | Fidélité | Abstention | Précision/refus | Succès tâches | pass^{trials} | Multi-sessions | Mémoire retenue "
              "| Fausses abstentions | Tokens / requête | Latence (s) | Appels LLM | Exécutions |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for w in rows:
         lines.append(f"| {w['level']} | {pct(w['recall5'])} | {num(w['mrr'], '.2f')} | {pct(w['accuracy'])} | {pct(w['faithful'])} "
-                     f"| {pct(w['abstain'])} | {pct(w['handled'])} | {pct(w['success'])} | {pct(w['pass3'])} | {pct(w['multi'])} "
+                     f"| {pct(w['abstain'])} | {pct(w['handled'])} | {pct(w['success'])} | {pct(w['pass3'])} | {pct(w['multi'])} | {pct(w['memorized'])} "
                      f"| {pct(w['false_abstain'])} | {num(w['tokens'], '.0f')} | {num(w['latency'], '.1f')} "
                      f"| {num(w['llm_calls'], '.1f')} | {w['n']} |")
     return "\n".join(lines)

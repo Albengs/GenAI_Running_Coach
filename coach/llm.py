@@ -17,11 +17,11 @@ Règles :
 - Sois bref : 150 mots maximum sauf si on te demande un plan détaillé."""
 
 
-def chat(messages, trace, tools=None):
+def chat(messages, trace, tools=None, fmt=None):
     """Un appel au modèle, enregistré dans la trace. Renvoie le message de réponse."""
     start = time.perf_counter()
     # contexte fixé explicitement : la valeur par défaut d'Ollama tronquerait les 5 extraits du RAG sans prévenir
-    resp = ollama.chat(model=MODEL, messages=messages, tools=tools, options={"num_ctx": 8192})
+    resp = ollama.chat(model=MODEL, messages=messages, tools=tools, format=fmt, options={"num_ctx": 8192})
     trace.add(
         "llm",
         model=MODEL,

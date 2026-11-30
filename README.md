@@ -8,10 +8,15 @@ Un assistant construit en 4 niveaux, chacun comparé aux précédents sur le mê
 | 0 · LLM seul | un prompt de coach soigné, sans documents ni outils (la référence à battre) | [coach/llm.py](coach/llm.py) |
 | 1 · RAG | découpage par sections, recherche hybride `bge-m3` + BM25 (fusion RRF), réponse qui cite ses sources, abstention | [coach/rag.py](coach/rag.py) |
 | 2 · Agent | 5 outils (recherche, allures, météo Open-Meteo, lecture et écriture du calendrier `.ics`), boucle bornée, règles métier dans le code, confirmation avant d'écrire | [coach/agent.py](coach/agent.py), [coach/tools.py](coach/tools.py) |
-| 3 · Mémoire long terme | profil du coureur gardé d'une session à l'autre (VMA, objectif, jours dispo, blessures…) | [coach/memory.py](coach/memory.py) |
+| 3 · Mémoire long terme | profil du coureur gardé d'une session à l'autre (VMA, objectif, jours dispo, blessures…), extrait de chaque message par un appel JSON dédié ; pas de séance intense si une blessure est mémorisée | [coach/memory.py](coach/memory.py), [coach/agent.py](coach/agent.py) |
 
 Tout tourne **en local, sans GPU et sans clé d'API** : modèle `qwen3:4b-instruct` et embeddings `bge-m3` via [Ollama](https://ollama.com).
 La boucle de l'agent, la validation des actions et l'évaluation sont écrites sans framework.
+
+**Auteurs** : Alban VILLAIN et Thadée Le POEZELLER. Le projet a été fait à deux, mais exécuté et versionné depuis une
+seule machine : le modèle tourne en local, et une évaluation complète prend environ 4 h sur CPU. Faire tourner les modèles
+et les résultats sur un seul poste garantit que tous les chiffres viennent du même matériel et de la même installation,
+d'où un historique git à un seul auteur.
 
 ## Installation (Windows, macOS ou Linux)
 
@@ -59,6 +64,8 @@ python eval.py
   5 demandes ambiguës ou hors sujet, 10 tâches en plusieurs étapes (3 essais chacune, pour pass^3), 7 scénarios multi-sessions.
 - Résultats bruts : [eval/results/results.jsonl](eval/results/results.jsonl) (une ligne par exécution),
   traces : [eval/results/traces.jsonl](eval/results/traces.jsonl), tableau : [eval/results/summary.md](eval/results/summary.md).
+  [eval/results/test_recherche_forcee.jsonl](eval/results/test_recherche_forcee.jsonl) : test sur 4 cas d'une variante
+  non retenue (recherche forcée au niveau 2, voir le rapport, échec 1).
 - Les résultats présents sont réutilisés : `python eval.py` réaffiche alors le tableau. `python eval.py --fresh` refait
   toutes les exécutions (plusieurs heures sur CPU) ; une exécution interrompue reprend où elle s'était arrêtée.
 - Options : `--levels 0 1`, `--types in_docs task`, `--ids T01 M02`, `--trials 3`, `--model qwen2.5:3b`, `--summary`.
@@ -75,7 +82,7 @@ eval.py              une commande pour le tableau de résultats
 coach/llm.py         client Ollama + niveau 0
 coach/rag.py         niveau 1 : découpage, index, recherche hybride, citations, abstention
 coach/tools.py       outils de l'agent, schémas JSON, règles métier
-coach/agent.py       niveaux 2 et 3 : boucle bornée, confirmation des écritures
+coach/agent.py       niveaux 2 et 3 : boucle bornée, confirmation des écritures, extraction de la mémoire
 coach/memory.py      niveau 3 : mémoire long terme
 coach/trace.py       traces JSONL
 corpus/fetch.py      construction du corpus ; corpus/sources.md : sources et licences
