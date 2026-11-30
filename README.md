@@ -1,6 +1,6 @@
 # Coach de course à pied — un assistant qui lit, agit et se mesure
 
-Projet du mineur IA générative 2026, **parcours Texte**, thème **Coach de course à pied**.
+Projet IA générative 2026, **parcours Texte**, thème **Coach de course à pied**.
 Un assistant construit en 4 niveaux, chacun comparé aux précédents sur le même jeu de test :
 
 | Niveau | Ce qu'il ajoute | Code |
